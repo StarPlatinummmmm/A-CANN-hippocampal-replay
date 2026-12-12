@@ -23,7 +23,7 @@ python reproduce.py phase --recompute --workers 4
 
 This generates 210 arrays in `results/grid/`, each with 11 paths. Reduce the worker count to limit memory use. To repeat only the fits from these arrays, run `python reproduce.py phase --fit-only --workers 4`. Both commands save `results/refit.npz`, which takes precedence over the bundled fits on subsequent phase runs. The author archive is an independent comparison.
 
-Fig. 3 shows the physical μ and γ coordinates and the mean U–V peak separation across eight seeds. The [companion plate](examples/figures/figure3-protocols.pdf) compares the fits with the published Fig. 3b curves and shows the original offset measurements.
+Fig. 3 shows the physical μ and γ coordinates and the mean U–V peak separation across eight seeds. The phase command saves the paired profiles (`u_profile` and `v_profile`), seed, gain and per-run offsets in `results/offsets.npz`. The [companion plate](examples/figures/figure3-protocols.pdf) compares the fits with the published Fig. 3b curves and shows the original offset measurements.
 
 ## Interpreting the readouts
 

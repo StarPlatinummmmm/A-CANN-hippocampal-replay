@@ -5,6 +5,7 @@
     "independent_grid": true,
     "spectral_scaling": true,
     "broader_sampling": true,
+    "live_offset_profiles": true,
     "increasing_offset": true,
     "paired_trend": true,
     "step_spike_direction": true,
@@ -24,6 +25,14 @@
       "correlation": 0.9998207490655606,
       "mae": 0.004517933114087145,
       "conditions": 231
+    },
+    "offsets": {
+      "runs": 104,
+      "min_peak_u": 0.11185174435377121,
+      "max_m": 0.1425438596491228,
+      "profile_m": 0.07675438596491228,
+      "profile_seed": 125,
+      "profile_offset_sites": 10
     },
     "paired_r_by_repeat": [
       0.8738866253587239,

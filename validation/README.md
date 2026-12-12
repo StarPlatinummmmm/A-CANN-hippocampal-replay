@@ -6,6 +6,7 @@ These files summarise a CPU run with the [listed versions](../requirements-lock.
 | --- | --- |
 | Replay after cue removal | Absolute displacement rises from 0.028 to 1.794 to 3.678 rad across the three gains. |
 | Phase diagram | Across 231 conditions, r = 0.99982 with the author map and mean absolute error = 0.00452 in the displayed index. |
+| [U–V offsets](offsets.npz) | All 104 runs retain a peak U above 0.11. At m = 0.0768, seed 125 gives the median separation of 10 sites. |
 | Sweep span and replay exponent | Across [120 pairs](paired.csv), r = 0.859. All eight repeat-wise correlations are positive (0.809–0.912). |
 | Step size and spike count | Across [five seeds](activity-seeds.csv), Pearson r ranges from −0.042 to −0.021 for instantaneous rates and from −0.085 to −0.046 for preceding-window means. |
 | Slow gamma | The binned rate and step maxima are 151.6° apart. |

@@ -7,7 +7,7 @@ Three small arrays come from the [author release v1.0](https://github.com/Zilong
 | File | Original path | Use |
 | --- | --- | --- |
 | `Alpha.npy` | `data/Alpha.npy` | 21 noise levels × 11 distances to threshold × 10 fits |
-| `Fig8_U_V.npz` | `Data/Fig8_U_V.npz` | Drive and adaptation profiles |
+| `Fig8_U_V.npz` | `Data/Fig8_U_V.npz` | Original drive and adaptation profiles for reference |
 | `Fig8_m_d.npz` | `Data/Fig8_m_d.npz` | Mean and standard deviation of spatial offset |
 
 The experimental summaries derive from [CRCNS hc-6](https://doi.org/10.6080/K0NK3BZJ). The workbook contains paired values for sessions or animals and session means by displacement bin. Repeating ripple detection, sleep classification and spike decoding requires the original recordings.

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import matplotlib
 
+from geometry import field_blocks
 from metrics import pooled
 
 matplotlib.use("Agg")
@@ -148,13 +149,19 @@ def phase(d, s):
         ax.set(xlabel=label, ylabel="Transformed index", title=title, ylim=(0.9, 2.1))
         ax.legend(loc="lower left" if ax is mu else "lower right", handlelength=1)
     uv, offset, spec = axes[1]
-    for key, c, l in [("U_t", TEAL, "Drive"), ("V_t", ORANGE, "Adaptation")]:
-        uv.plot(d[key] / d[key].max(), color=c, label=l)
-    uv.set(title="Delayed adaptation", xlabel="Cell index", ylabel="Fraction of peak")
-    uv.legend(handlelength=1)
     with np.load(OUT / "offsets.npz") as off:
+        for key, color, label in [
+            ("u_profile", TEAL, "Drive U"),
+            ("v_profile", ORANGE, "Adaptation V"),
+        ]:
+            profile = off[key]
+            uv.plot(profile / profile.max(), color=color, label=label)
+        uv.set(
+            title="Delayed adaptation", xlabel="Cell index", ylabel="Fraction of peak"
+        )
+        uv.legend(loc="upper left", handlelength=1)
         offset.errorbar(
-            off["gain"] / 48,
+            off["adaptation"],
             off["offsets"].mean(axis=1),
             yerr=off["offsets"].std(axis=1),
             fmt="o-",
@@ -167,6 +174,7 @@ def phase(d, s):
         xlabel="Adaptation strength m",
         ylabel="Peak offset (sites)",
     )
+    offset.set_ylim(bottom=0, top=offset.get_ylim()[1] * 1.2)
     offset.legend(loc="upper left", handlelength=1)
     spec.axhline(1, ls=":", color=INK)
     for key, c, l in [("weak", ORANGE, "s = 5"), ("strong", TEAL, "s = 50")]:
@@ -320,7 +328,7 @@ def activity(d, s):
 def states(d, s):
     fig, axes = layout(1, 4, "abcd")
     strong, moderate, steps, sleep = axes[0]
-    runs = d["traces"][:, :, :4900].reshape(2, 10, 49, 100, 2).mean(axis=3)
+    runs = np.array([[field_blocks(path) for path in group] for group in d["traces"]])
     limit = 1.2 * np.abs(runs).max()
     for i, (ax, c, title) in enumerate(
         [(strong, ORANGE, "Strong adaptation"), (moderate, TEAL, "Moderate adaptation")]

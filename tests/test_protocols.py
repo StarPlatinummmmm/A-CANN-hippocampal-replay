@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from geometry import linear_cue, minimum_image
+from geometry import field_blocks, linear_cue, minimum_image
 from phase_grid import check_coordinates, published_slices, read_grid, trace_at
+from protocols import LAGS, field_displacements, peak_offset, wrap
 from source import REFERENCE, published
 from supplements import current_step, perturbations, shuffle_by_animal
 
@@ -114,3 +115,26 @@ def test_figure_preflight_reports_companions_together(tmp_path):
         assert any(name in issue and f"reproduce.py {job}" in issue for issue in issues)
         (tmp_path / name).touch()
     assert not list(missing_figure_inputs(tmp_path, jobs))
+
+
+def test_peak_offset_requires_localised_activity():
+    u, v = np.zeros((2, 128))
+    v[-2] = 1
+    with pytest.raises(ValueError):
+        peak_offset(u, v)
+    with pytest.raises(ValueError):
+        peak_offset(u, np.zeros_like(v))
+    u[0] = 1
+    assert peak_offset(u, v) == 2
+    with pytest.raises(ValueError):
+        peak_offset(u, np.ones_like(v))
+
+
+def test_torus_block_means_across_both_seams():
+    # Cross +π and −π inside the first block, then keep moving at fixed speed.
+    velocity = np.array([0.001, -0.0008])
+    path = [np.pi - 0.05, -np.pi + 0.04] + np.arange(4900)[:, None] * velocity
+    trace = wrap(path)
+    expected = path.reshape(49, 100, 2).mean(axis=1)
+    assert_allclose(field_blocks(trace), expected, atol=1e-12)
+    assert_allclose(field_displacements(trace), LAGS * 100 * np.linalg.norm(velocity))

@@ -57,3 +57,9 @@ def linear_cue(initial, speed, dt, count):
         animal.update()
         path[i] = animal.pos[0] - np.pi
     return path
+
+
+def field_blocks(trace):
+    """Average the first 49 ten-millisecond windows on a continuous torus path."""
+    continuous = np.unwrap(trace[:4900], axis=0)
+    return continuous.reshape(49, 100, 2).mean(axis=1)

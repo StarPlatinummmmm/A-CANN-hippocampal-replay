@@ -110,10 +110,7 @@ def phase(out, grid_file=None):
     with np.load(out / "source.npz") as tables:
         check_coordinates(index, tables)
     fitted = read_grid(REFERENCE / "refit.npz" if grid_file is None else grid_file)
-    with (
-        np.load(REFERENCE / "Fig8_U_V.npz") as example,
-        np.load(REFERENCE / "Fig8_m_d.npz") as shift,
-    ):
+    with np.load(REFERENCE / "Fig8_m_d.npz") as shift:
         np.savez_compressed(
             out / "phase.npz",
             index=fitted.mean(axis=2),
@@ -121,7 +118,6 @@ def phase(out, grid_file=None):
             mu=MU,
             gamma=GAMMA,
             spread=fitted.std(axis=2),
-            **example,
             **shift,
             quadratic=sample_paths("quadratic"),
             alternating=sample_paths("alternating"),

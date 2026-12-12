@@ -8,8 +8,8 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks, hilbert
 from scipy.stats import pearsonr
 
-from geometry import linear_cue, minimum_image
-from network import DT, WIDTH, ReplayField, ReplayRing
+from geometry import field_blocks, linear_cue, minimum_image
+from network import DT, TAU_V, WIDTH, ReplayField, ReplayRing
 
 OUT = Path("results")
 LAGS = np.arange(1, 20)
@@ -126,8 +126,7 @@ def ring():
 
 
 def field_displacements(trace):
-    # The source bins the first 49 blocks of 100 time steps before differencing.
-    blocks = trace[:4900].reshape(49, 100, 2).mean(axis=1)
+    blocks = field_blocks(trace)
     return np.array(
         [
             np.linalg.norm(minimum_image(blocks[lag:] - blocks[:-lag]), axis=1).mean()
@@ -229,27 +228,58 @@ def activity():
     )
 
 
+def peak_offset(u, v):
+    """Shortest circular distance between two live, localised peaks."""
+    if not (u.max() > 0 and v.max() > 0 and np.ptp(u) > 0 and np.ptp(v) > 0):
+        raise ValueError("A peak offset requires two active, non-flat profiles.")
+    distance = abs(int(u.argmax()) - int(v.argmax()))
+    return min(distance, len(u) - distance)
+
+
 def offsets():
-    """Measure U–V peak separation at the end of the Fig. 2 release protocol."""
+    """Measure U–V separation 200 ms after release at fixed gains and seeds."""
     model = ReplayRing()
-    # m=0 leaves V identically zero, so its peak has no defined location.
-    gain = np.linspace(0.0, 10.0, 20)[1:]
-    values = np.empty((len(gain), 8))
-    for j in range(values.shape[1]):
-        for i, g in enumerate(gain):
+    # Retain the original spacing up to the last gain with a sustained bump
+    # in all eight runs. Beyond it, residual current noise gives spurious peaks.
+    gain = np.linspace(0.0, 10.0, 20)[1:14]
+    seeds = np.arange(123, 131)
+    values = np.empty((len(gain), len(seeds)))
+    peak_u = np.empty_like(values)
+    middle = len(gain) // 2
+    profiles = []
+    for i, g in enumerate(gain):
+        for j, seed in enumerate(seeds):
             offline(
                 model,
                 2500,
                 float(g),
-                np.random.default_rng(123 + j),
+                np.random.default_rng(seed),
                 cue=0.19,
                 cue_noise=0.02,
             )
             u, v = np.asarray(model.u), np.asarray(model.v)
-            separation = abs(int(u.argmax()) - int(v.argmax()))
-            values[i, j] = min(separation, len(u) - separation)
+            values[i, j] = peak_offset(u, v)
+            peak_u[i, j] = u.max()
+            if i == middle:
+                profiles.append((u.copy(), v.copy()))
+
+    # Show the run closest to the median offset at the middle gain.
+    row = values[middle]
+    example = np.argmin(np.abs(row - np.median(row)))
+    u_profile, v_profile = profiles[example]
     print("U-V separation (sites)", values.mean(1))
-    np.savez_compressed(OUT / "offsets.npz", gain=gain, offsets=values)
+    np.savez_compressed(
+        OUT / "offsets.npz",
+        gain=gain,
+        adaptation=gain / TAU_V,
+        seeds=seeds,
+        offsets=values,
+        peak_u=peak_u,
+        u_profile=u_profile,
+        v_profile=v_profile,
+        profile_seed=seeds[example],
+        profile_gain=gain[middle],
+    )
 
 
 def regimes():

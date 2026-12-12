@@ -72,6 +72,25 @@ def evaluate(out):
 
         checks["broader_sampling"] = bool(radius("alternating") > radius("quadratic"))
     with np.load(out / "offsets.npz") as d:
+        u, v = d["u_profile"], d["v_profile"]
+        i = np.flatnonzero(d["gain"] == d["profile_gain"]).item()
+        j = np.flatnonzero(d["seeds"] == d["profile_seed"]).item()
+        delta = abs(int(u.argmax()) - int(v.argmax()))
+        separation = min(delta, len(u) - delta)
+        measurements["offsets"] = {
+            "runs": int(d["offsets"].size),
+            "min_peak_u": float(d["peak_u"].min()),
+            "max_m": float(d["adaptation"].max()),
+            "profile_m": float(d["adaptation"][i]),
+            "profile_seed": d["profile_seed"].item(),
+            "profile_offset_sites": separation,
+        }
+        checks["live_offset_profiles"] = bool(
+            np.all(d["peak_u"] > 0)
+            and u.max() == d["peak_u"][i, j]
+            and v.max() > 0
+            and separation == d["offsets"][i, j]
+        )
         checks["increasing_offset"] = bool(
             d["offsets"][-1].mean() > d["offsets"][0].mean()
         )
