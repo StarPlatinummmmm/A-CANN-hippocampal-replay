@@ -1,0 +1,212 @@
+"""Simulation protocols indexed by figure in the published paper."""
+
+import csv
+from pathlib import Path
+
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+from scipy.signal import find_peaks, hilbert
+from scipy.stats import pearsonr
+
+from geometry import minimum_image
+from network import DT, WIDTH, ReplayField, ReplayRing
+
+OUT = Path("results")
+LAGS = np.arange(1, 20)
+
+
+def wrap(angle):
+    """Signed shortest displacement, in radians."""
+    return (angle + np.pi) % (2 * np.pi) - np.pi
+
+
+def slope(distances):
+    return np.polyfit(np.log(LAGS), np.log(distances), 1)[0]
+
+
+def replay_exponent(center):
+    return slope([np.abs(wrap(np.diff(center[::lag]))).mean() for lag in LAGS])
+
+
+def amplitude(offset):
+    smoothed = gaussian_filter1d(offset, 200)
+    peaks = find_peaks(smoothed, height=0)[0]
+    troughs = find_peaks(-smoothed, height=0)[0]
+    if not peaks.size or not troughs.size:
+        raise ValueError("The tracking window does not contain both sweep directions.")
+    return smoothed[peaks].mean() - smoothed[troughs].mean()
+
+
+def offline(model, steps, gain, rng, *, cue=0.01, **noise):
+    # Release the bump after a 50 ms cue.
+    return model.simulate(
+        np.full(steps, -3 * np.pi / 4),
+        cue * (np.arange(steps) * DT < 50),
+        gain,
+        rng,
+        **noise,
+    )[:2]
+
+
+def paired():
+    """Fig. 4. Pair independent navigation and replay runs at each gain."""
+    model = ReplayRing()
+    speed = WIDTH / 144 * 0.55
+    steps = int(2.5 * np.pi / speed / DT)
+    start = int(1.9 * np.pi / speed / DT)
+    path = minimum_image((-np.pi / 3 + speed * DT * np.arange(steps))[:, None])[:, 0]
+    drive = np.full(steps, 0.005)
+    noise = {"sigma_u": 0.01, "sigma_m": 0.01, "cue_noise": 0.001}
+    rows = []
+    examples = {}
+    for i, gain in enumerate(np.linspace(2, 4, 15)):
+        for j in range(8):
+            seed = 2026 + 8 * i + j
+            rng = np.random.default_rng(seed)
+            rates, center, cue = model.simulate(path, drive, float(gain), rng, **noise)
+            extent = amplitude(wrap(center[start:] - cue[start:]))
+            resting, replay = offline(model, 20500, float(gain), rng, **noise)
+            rows.append((gain, seed, extent, replay_exponent(replay)))
+            if j == 0 and i in (0, 14):
+                examples[f"on_{i}"] = rates[start::10].copy()
+                examples[f"off_{i}"] = resting[500::10].copy()
+        print(
+            f"gain {gain:.3f}, mean amplitude and exponent {np.mean(rows[-8:], axis=0)[2:]}",
+            flush=True,
+        )
+    with (OUT / "paired.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["gain", "seed", "amplitude_rad", "exponent"])
+        writer.writerows(rows)
+    np.savez_compressed(OUT / "paired.npz", **examples, path=path[start::10])
+    print("Paired runs", pearsonr(*np.array(rows).T[2:]))
+
+
+def ring():
+    """Fig. 2. Release at three gains and measure steady drift separately."""
+    model = ReplayRing()
+    rng = np.random.default_rng(0)
+    speed = WIDTH / model.tau_v * 0.5
+    path = -np.pi + np.arange(int(2 * np.pi / speed / DT)) * speed * DT
+    drive = np.full(len(path), 0.19)
+    fixed = model.simulate(np.zeros_like(path), drive, 1.0, rng)[0][-1]
+    fields = model.simulate(
+        path + 0.5 * rng.standard_normal(len(path)), drive, 1.0, rng, cue_noise=0.01
+    )[0][::100]
+    rates = [
+        offline(model, 2500, g, np.random.default_rng(123), cue=0.19, cue_noise=0.02)[
+            0
+        ][500:]
+        for g in (0.0, 1.5, 3.5)
+    ]
+    steady = ReplayRing(tau=3.0)
+    gains = np.linspace(0, 2.5, 26)
+    speeds = []
+    position = np.zeros(155000)
+    cue_on = np.arange(len(position)) * DT < 500
+    for gain in gains:
+        _, center, _ = steady.simulate(
+            position,
+            0.19 * cue_on,
+            float(gain),
+            np.random.default_rng(0),
+            cue_noise=0.02 * cue_on,
+        )
+        # Convert the mean signed angular increment per dt to rad/s.
+        speeds.append(abs(wrap(np.diff(center[80000:-1])).mean()) * 1000 / DT)
+    print("Drift (rad/s)", np.round(speeds, 3))
+    np.savez_compressed(
+        OUT / "ring.npz",
+        rates=rates,
+        gains=gains,
+        speeds=speeds,
+        fixed=fixed,
+        fields=fields,
+    )
+
+
+def field_displacements(trace):
+    # The source bins the first 49 blocks of 100 time steps before differencing.
+    blocks = trace[:4900].reshape(49, 100, 2).mean(axis=1)
+    return np.array(
+        [
+            np.linalg.norm(minimum_image(blocks[lag:] - blocks[:-lag]), axis=1).mean()
+            for lag in LAGS
+        ]
+    )
+
+
+def states():
+    """Fig. 6. Vary adaptation at fixed multiplicative noise parameter gamma."""
+    traces = []
+    for mu in (0.0, 0.5):
+        field = ReplayField(mu, 2.0)
+        traces.append([field.trace(111 + i) for i in range(10)])
+    distance = np.array(
+        [[field_displacements(run) for run in state] for state in traces]
+    )
+    exponents = np.apply_along_axis(slope, -1, distance)
+    print(
+        "Strong and moderate adaptation", exponents.mean(axis=1), exponents.std(axis=1)
+    )
+    np.savez_compressed(
+        OUT / "states.npz", traces=traces, distance=distance, exponents=exponents
+    )
+
+
+def gamma_profiles(rate, step, modulation):
+    """Bin by analytic phase with zero at the input maximum."""
+    phase = np.angle(hilbert(modulation)) % (2 * np.pi)
+    edges = np.linspace(0, 2 * np.pi, 20)
+    counts = np.histogram(phase, bins=edges)[0]
+    curves = np.array(
+        [
+            np.histogram(phase, bins=edges, weights=x.astype(float))[0] / counts
+            for x in (rate, step)
+        ]
+    )
+    centers = (edges[1:] + edges[:-1]) / 2
+    separation = abs(wrap(np.diff(centers[curves.argmax(axis=1)])[0]))
+    return np.degrees(centers), curves, np.degrees(separation)
+
+
+def activity():
+    """Fig. 5. Relate motion to spikes and measure phase locking to slow gamma."""
+    model = ReplayRing()
+    rng = np.random.default_rng(123)
+    noise = {"sigma_m": 0.3, "sigma_u": 0.02}
+    samples = []
+    for trial in range(30):
+        rates, center = offline(model, 50500, 1.2, rng, **noise)
+        spikes = rng.poisson(rates[500::200] * 1000).sum(axis=1)
+        # Fig. 5a uses raw 20 ms steps below 65 cm, excluding seam crossings.
+        step = np.r_[0, np.abs(np.diff(center[500::200]))] * 100
+        samples.append(
+            np.column_stack([step, spikes, np.full(len(step), trial)])[step < 65]
+        )
+    samples = np.concatenate(samples)
+    print("Spikes and displacement", pearsonr(*samples[:, :2].T))
+    modulation = 0.05 * np.sin(2 * np.pi * np.arange(100500) * DT / 25)
+    rates, center = offline(
+        model,
+        len(modulation),
+        1.2,
+        np.random.default_rng(42),
+        modulation=modulation,
+        **noise,
+    )
+    rate = gaussian_filter1d(rates[500:].sum(axis=1).reshape(-1, 10).mean(axis=1), 5)
+    step = gaussian_filter1d(np.r_[0, np.abs(wrap(np.diff(center[500::10])))] * 100, 5)
+    drive = modulation[500::10]
+    phase, curves, separation = gamma_profiles(rate, step, drive)
+    print("Gamma peak separation (degrees)", separation)
+    np.savez_compressed(
+        OUT / "activity.npz",
+        samples=samples,
+        rate=rate,
+        step=step,
+        drive=drive,
+        phase=phase,
+        curves=curves,
+        separation=separation,
+    )
