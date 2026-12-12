@@ -5,8 +5,8 @@ The figures use compact layouts with local panel letters. The numbers below refe
 | Paper | Computation | Comparison or scope |
 | --- | --- | --- |
 | [Fig. 2b–f](examples/figures/figure2.pdf) | Fixed and moving cues, 26 intrinsic speeds and three post-cue replays | Fig. 2c speed values from Source Data |
-| [Fig. 3a–b](examples/figures/figure3.pdf) | 21 × 11 conditions, ten fitted trajectories per condition | Author phase map and two Source Data slices. The [companion](examples/figures/figure3-protocols.pdf) shows the notebook coordinates and three freshly simulated examples from the marked grid points. |
-| Fig. 3d–h | Circular U–V peak offset at 19 gains, Fourier modes, shifted inhibition and spatial sampling | The main plate includes archived U and V profiles and offset estimates. The companion measures the offset after 200 ms of free replay. |
+| [Fig. 3a–b](examples/figures/figure3.pdf) | 21 × 11 conditions, ten fitted trajectories per condition | Author phase map and two Source Data slices. The [companion](examples/figures/figure3-protocols.pdf) shows the published curves and three simulated trajectories from the marked grid points. |
+| Fig. 3d–h | Circular U–V peak offset at 19 gains, Fourier modes, shifted inhibition and spatial sampling | The main plate pairs archived U and V profiles with CANNs peak offsets after 200 ms of free replay. The companion shows the published offset data. |
 | [Fig. 4a–b, e–f](examples/figures/figure4.pdf) | 120 paired navigation and replay simulations | Published model pairs, 53 CA1 sessions and nine within-animal comparisons |
 | [Fig. 5a–e](examples/figures/figure5.pdf) | Step size and spike count, 40 Hz drive, [phase and sampling controls](examples/figures/figure5-controls.pdf) | The CA1 panel uses six bin means per session. Event-level spike trains are unavailable in these tables. |
 | [Fig. 6a, e](examples/figures/figure6.pdf) | Ten paired two-dimensional replays per adaptation condition | Paired awake and sleep exponents for 53 sessions |

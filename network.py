@@ -40,7 +40,9 @@ class ReplayRing(CANN1D_SFA):
         # V from incoming U, then rectifies the updated membrane potential.
         incoming = self.u.value
         super().update(drive)
-        self.v.value += (gain / TAU_V * DT / self.tau_v + adaptation_noise) * incoming
+        # TAU_V is the fixed ratio τᵥ/τ = 48. self.tau_v is the decay time in ms.
+        m = gain / TAU_V
+        self.v.value += (m * DT / self.tau_v + adaptation_noise) * incoming
         self.u.value = bm.maximum(self.u.value, 0.0)
         power = self.u.value**2
         self.r.value = power / (1.0 + self.k * bm.sum(power))

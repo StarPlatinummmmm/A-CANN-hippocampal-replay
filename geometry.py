@@ -37,6 +37,7 @@ def linear_cue(initial, speed, dt, count):
     track = Environment(
         dimensionality="1D", scale=2 * np.pi, boundary_conditions="periodic"
     )
+    # The protocol uses rad/ms, while the agent clock runs in seconds.
     velocity = speed * 1000
     animal = Agent(
         track,
@@ -53,6 +54,6 @@ def linear_cue(initial, speed, dt, count):
     path = np.empty(count)
     path[0] = animal.pos[0] - np.pi
     for i in range(1, count):
-        animal.update(forced_next_position=[initial + speed * dt * i + np.pi])
+        animal.update()
         path[i] = animal.pos[0] - np.pi
     return path

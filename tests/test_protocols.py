@@ -18,9 +18,11 @@ def test_agent_cue_matches_protocol(initial, speed, arc):
     count = int(arc * np.pi / speed / 0.1)
     prescribed = initial + speed * 0.1 * np.arange(count)
     expected = minimum_image(prescribed[:, None])[:, 0]
-    assert_allclose(
-        linear_cue(initial, speed, 0.1, count), expected, atol=1e-12, rtol=0
-    )
+    # Repeated time steps accumulate roundoff relative to the closed form.
+    actual = linear_cue(initial, speed, 0.1, count)
+    assert_allclose(actual, expected, atol=1e-11, rtol=0)
+    delta = minimum_image(np.diff(actual)[:, None])[:, 0]
+    assert_allclose(delta, speed * 0.1, atol=2e-15, rtol=0)
 
 
 def test_source_coordinates_and_error_bars(tmp_path):
@@ -81,3 +83,34 @@ def test_shuffle_keeps_animal_labels():
     pairs = np.array([[1, 5], [3, 5], [9, 1], [5, 1]])
     ids = np.array(["A", "A", "B", "B"])
     assert_allclose(shuffle_by_animal(pairs, ids), np.corrcoef(pairs.T)[0, 1])
+
+
+def test_activity_keeps_steps_across_periodic_seam(monkeypatch):
+    import protocols
+
+    # Three snapshots 20 ms apart cross the seam in both directions.
+    rates = np.zeros((1100, 1))
+    center = np.zeros(len(rates))
+    center[500::200] = [np.pi - 0.1, -np.pi + 0.1, np.pi - 0.2]
+    monkeypatch.setattr(protocols, "offline", lambda *args, **kwargs: (rates, center))
+    rows = protocols.activity_batch(None, 123)
+    assert_allclose(rows[:, 0].reshape(30, 3), np.tile([0, 20, 30], (30, 1)))
+
+
+def test_figure_preflight_reports_companions_together(tmp_path):
+    from reproduce import missing_figure_inputs
+
+    jobs = ("ring", "phase", "paired", "activity", "states")
+    for job in jobs:
+        (tmp_path / f"{job}.npz").touch()
+    issues = list(missing_figure_inputs(tmp_path, jobs))
+    assert len(issues) == 3
+    for name, job in (
+        ("regimes.npz", "phase"),
+        ("offsets.npz", "phase"),
+        ("paired.csv", "paired"),
+        ("activity-seeds.csv", "activity"),
+    ):
+        assert any(name in issue and f"reproduce.py {job}" in issue for issue in issues)
+        (tmp_path / name).touch()
+    assert not list(missing_figure_inputs(tmp_path, jobs))

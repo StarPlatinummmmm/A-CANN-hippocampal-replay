@@ -10,6 +10,20 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "results"
 
 
+def missing_figure_inputs(out, jobs):
+    """Check every simulation output before redrawing the first panel."""
+    companions = {
+        "phase": ("regimes.npz", "offsets.npz"),
+        "paired": ("paired.csv",),
+        "activity": ("activity-seeds.csv",),
+    }
+    for job in jobs:
+        required = (f"{job}.npz", *companions.get(job, ()))
+        missing = [name for name in required if not (out / name).is_file()]
+        if missing:
+            yield f"{', '.join(missing)} — run python reproduce.py {job}"
+
+
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -82,11 +96,12 @@ def main():
             "activity": protocols.activity,
             "states": protocols.states,
         }
+    if task == "figures":
+        missing = list(missing_figure_inputs(OUT, jobs))
+        if missing:
+            parser.error("Missing figure inputs in results/\n" + "\n".join(missing))
     for key in jobs:
-        if task == "figures":
-            if not (OUT / f"{key}.npz").is_file():
-                parser.error(f"Run python reproduce.py {key} first.")
-        elif key == "phase":
+        if task != "figures" and key == "phase":
             from phase_grid import recompute
 
             if args.recompute or args.fit_only:
@@ -95,7 +110,7 @@ def main():
             phase(OUT, path if path.is_file() else None)
             protocols.offsets()
             protocols.regimes()
-        else:
+        elif task != "figures":
             run[key]()
         if key == "activity":
             activity_results(OUT)

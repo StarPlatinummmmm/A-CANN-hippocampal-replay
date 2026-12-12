@@ -183,7 +183,7 @@ def activity_batch(model, seed):
         rates, center = offline(model, 50500, 1.2, rng, **ACTIVITY_NOISE)
         # Source samples the instantaneous rate at each 20 ms boundary.
         spikes = rng.poisson(rates[500::200] * 1000).sum(axis=1)
-        step = np.r_[0, np.abs(np.diff(center[500::200]))] * 100
+        step = np.r_[0, np.abs(wrap(np.diff(center[500::200])))] * 100
         # Independent control replaces the endpoint rate by the preceding
         # window mean with the same count scale. The first bin has no history.
         mean_rate = rates[500:].reshape(-1, 200, rates.shape[-1]).mean(axis=1)

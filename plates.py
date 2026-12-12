@@ -129,7 +129,6 @@ def phase(d, s):
             zorder=3,
         )
     fig.colorbar(img, cax=grid.inset_axes([1.035, 0, 0.05, 1]), ticks=[1, 1.5, 2])
-    # Match both slices to the physical grid. Published labels use a different order.
     grid.axhline(d["gamma"][11], lw=0.8, ls="--", color="white")
     grid.axvline(d["mu"][6], lw=0.8, ls="--", color="white")
     for ax, x, idx, title, label in [
@@ -153,19 +152,22 @@ def phase(d, s):
         uv.plot(d[key] / d[key].max(), color=c, label=l)
     uv.set(title="Delayed adaptation", xlabel="Cell index", ylabel="Fraction of peak")
     uv.legend(handlelength=1)
-    offset.errorbar(
-        d["adaptation_stre"],
-        d["mean_dp"],
-        yerr=d["std_dp"],
-        fmt="o",
-        color=TEAL,
-        label="Archive",
-    )
-    offset.plot(*s["offset"].T, color=ORANGE, label="Source Data")
+    with np.load(OUT / "offsets.npz") as off:
+        offset.errorbar(
+            off["gain"] / 48,
+            off["offsets"].mean(axis=1),
+            yerr=off["offsets"].std(axis=1),
+            fmt="o-",
+            color=TEAL,
+            capsize=2,
+            label="CANNs · 8 seeds",
+        )
     offset.set(
-        title="Spatial offset", xlabel="Adaptation strength m", ylabel="Offset (a.u.)"
+        title="U–V offset after release",
+        xlabel="Adaptation strength m",
+        ylabel="Peak offset (sites)",
     )
-    offset.legend(handlelength=1)
+    offset.legend(loc="upper left", handlelength=1)
     spec.axhline(1, ls=":", color=INK)
     for key, c, l in [("weak", ORANGE, "s = 5"), ("strong", TEAL, "s = 50")]:
         spec.plot(np.arange(1, 21), d[key], "o-", color=c, label=l)
@@ -377,14 +379,13 @@ def render(key):
 
 
 def phase_details():
-    """Show notebook coordinates separately from physical parameter slices."""
+    """Compare the published curves and show three replay trajectories."""
     from phase_grid import published_slices
 
     fig, axes = layout(2, 3, "abcdef")
     with (
         np.load(OUT / "source.npz") as s,
         np.load(OUT / "phase.npz") as d,
-        np.load(OUT / "offsets.npz") as off,
     ):
         curves = published_slices(d["index"])
         for ax, k in zip(axes[0], ("mu", "gamma")):
@@ -395,26 +396,28 @@ def phase_details():
             theory = 1 + 2 * x if k == "mu" else 1 + 0.5 / np.maximum(x, 0.01) ** 2
             ax.plot(x, np.minimum(theory, 2), ls="--", color=ORANGE, label="Eq. 4")
             ax.set(
-                title="Published indexing",
-                xlabel=f"Notebook coordinate {label}",
+                title="Published slice",
+                xlabel=f"Fig. 3b coordinate {label}",
                 ylabel="Displayed exponent",
                 ylim=(0.9, 2.12),
             )
             ax.legend(loc="lower right" if k == "mu" else "lower left", handlelength=1)
         ax = axes[0, 2]
         ax.errorbar(
-            off["gain"] / 48,
-            off["offsets"].mean(1),
-            yerr=off["offsets"].std(1),
-            fmt="o-",
+            d["adaptation_stre"],
+            d["mean_dp"],
+            yerr=d["std_dp"],
+            fmt="o",
             color=TEAL,
-            capsize=2,
+            label="Archive",
         )
+        ax.plot(*s["offset"].T, color=ORANGE, label="Source Data")
         ax.set(
-            title="U–V lag after release",
+            title="Published U–V offset",
             xlabel="Adaptation strength m",
-            ylabel="Peak offset (sites)",
+            ylabel="Offset (a.u.)",
         )
+        ax.legend(loc="upper left", handlelength=1)
     with np.load(OUT / "regimes.npz") as d:
         for ax, path, (mu, gamma) in zip(axes[1], d["paths"], d["coordinates"]):
             path = np.unwrap(path, axis=0)
