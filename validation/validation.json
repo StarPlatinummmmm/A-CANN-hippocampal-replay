@@ -1,0 +1,41 @@
+{
+  "checks": {
+    "increasing_release_motion": true,
+    "drift_onset": true,
+    "independent_grid": true,
+    "spectral_scaling": true,
+    "broader_sampling": true,
+    "increasing_offset": true,
+    "paired_trend": true,
+    "step_spike_direction": true,
+    "gamma_opposition": true,
+    "stronger_diffusion": true,
+    "recording_counts": true,
+    "current_adaptation": true,
+    "shift_sign": true
+  },
+  "measurements": {
+    "release_displacements_rad": [
+      0.028328639573090175,
+      1.7941566636480717,
+      3.678261836652396
+    ],
+    "grid": {
+      "correlation": 0.9998207490655606,
+      "mae": 0.004517933114087145,
+      "conditions": 231
+    },
+    "paired_r_by_repeat": [
+      0.8738866253587239,
+      0.8929485743114723,
+      0.8833372310958176,
+      0.8669857809382333,
+      0.9121737543653268,
+      0.8311916279931236,
+      0.808975132335653,
+      0.8707453726742274
+    ],
+    "strong_above_moderate": 9,
+    "within_rat_permutation_p": 0.011988011988011988
+  }
+}

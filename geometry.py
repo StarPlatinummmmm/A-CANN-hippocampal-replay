@@ -28,3 +28,31 @@ def minimum_image(displacements, period=2 * np.pi):
     for i, point in enumerate(shifted):
         wrapped[i] = environment.apply_boundary_conditions(point)
     return (wrapped - period / 2).reshape(values.shape)
+
+
+def linear_cue(initial, speed, dt, count):
+    """Sample a constant-speed periodic track at t=0 and subsequent ticks."""
+    from canns_lib.spatial import Agent
+
+    track = Environment(
+        dimensionality="1D", scale=2 * np.pi, boundary_conditions="periodic"
+    )
+    velocity = speed * 1000
+    animal = Agent(
+        track,
+        init_pos=[initial + np.pi],
+        init_vel=[velocity],
+        rng_seed=0,
+        params={
+            "dt": dt / 1000,
+            "speed_mean": velocity,
+            "speed_std": 0.0,
+            "save_history": False,
+        },
+    )
+    path = np.empty(count)
+    path[0] = animal.pos[0] - np.pi
+    for i in range(1, count):
+        animal.update(forced_next_position=[initial + speed * dt * i + np.pi])
+        path[i] = animal.pos[0] - np.pi
+    return path

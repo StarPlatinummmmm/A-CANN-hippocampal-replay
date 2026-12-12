@@ -103,8 +103,8 @@ def phase(d, s):
     fig, axes = layout(3, 3, "abcdefghi")
     grid, mu, gamma = axes[0]
     img = grid.pcolormesh(
-        np.linspace(0, 1, 11),
-        np.linspace(0, 1.5, 21),
+        d["mu"],
+        d["gamma"],
         d["index"],
         shading="nearest",
         cmap="viridis",
@@ -112,26 +112,42 @@ def phase(d, s):
         vmax=2,
     )
     grid.set(
-        title="Archived phase diagram",
+        title="Refitted phase diagram",
         xlabel="Distance to threshold μ",
         ylabel="Noise γ",
     )
     pos = grid.get_position()
     grid.set_position([pos.x0, pos.y0, pos.width * 0.85, pos.height])
     grid.set_xticks([0, 0.5, 1])
-    fig.colorbar(img, cax=grid.inset_axes([1.035, 0, 0.05, 1]), ticks=[1, 1.5, 2])
-    for ax, k, label in [
-        (mu, "mu", "Distance to threshold μ"),
-        (gamma, "gamma", "Noise γ"),
-    ]:
-        x, y, sd = s[k].T
-        ax.errorbar(x, y, yerr=sd, fmt="o-", color=TEAL, capsize=2)
-        ax.set(
-            xlabel=label,
-            ylabel="Exponent α",
-            title="Source Data · Fig. 3b",
-            ylim=(0.9, 2.1),
+    with np.load(OUT / "regimes.npz") as examples:
+        grid.scatter(
+            *examples["coordinates"].T,
+            s=19,
+            c=[ORANGE, TEAL, INK],
+            edgecolors="white",
+            linewidths=0.5,
+            zorder=3,
         )
+    fig.colorbar(img, cax=grid.inset_axes([1.035, 0, 0.05, 1]), ticks=[1, 1.5, 2])
+    # Match both slices to the physical grid. Published labels use a different order.
+    grid.axhline(d["gamma"][11], lw=0.8, ls="--", color="white")
+    grid.axvline(d["mu"][6], lw=0.8, ls="--", color="white")
+    for ax, x, idx, title, label in [
+        (mu, d["mu"], (11, slice(None)), "Noise γ = 0.825", "Distance to threshold μ"),
+        (gamma, d["gamma"], (slice(None), 6), "Distance μ = 0.6", "Noise γ"),
+    ]:
+        ax.plot(x, d["archive"][idx], lw=1.5, color=ORANGE, label="Archive")
+        ax.errorbar(
+            x,
+            d["index"][idx],
+            yerr=d["spread"][idx],
+            fmt="o",
+            color=TEAL,
+            capsize=2,
+            label="Refit",
+        )
+        ax.set(xlabel=label, ylabel="Transformed index", title=title, ylim=(0.9, 2.1))
+        ax.legend(loc="lower left" if ax is mu else "lower right", handlelength=1)
     uv, offset, spec = axes[1]
     for key, c, l in [("U_t", TEAL, "Drive"), ("V_t", ORANGE, "Adaptation")]:
         uv.plot(d[key] / d[key].max(), color=c, label=l)
@@ -354,3 +370,105 @@ def render(key):
             fig.savefig(path.with_suffix(suffix), dpi=200)
         plt.close(fig)
         print(path.with_suffix(".pdf"))
+    if key == "phase":
+        phase_details()
+    elif key == "activity":
+        phase_locking()
+
+
+def phase_details():
+    """Show notebook coordinates separately from physical parameter slices."""
+    from phase_grid import published_slices
+
+    fig, axes = layout(2, 3, "abcdef")
+    with (
+        np.load(OUT / "source.npz") as s,
+        np.load(OUT / "phase.npz") as d,
+        np.load(OUT / "offsets.npz") as off,
+    ):
+        curves = published_slices(d["index"])
+        for ax, k in zip(axes[0], ("mu", "gamma")):
+            x, y, sd = s[k].T
+            label = "μ" if k == "mu" else "γ"
+            ax.errorbar(x, y, yerr=sd, fmt="o", color=TEAL, label="Source Data")
+            ax.plot(x, curves[k], color=INK, lw=0.9, label="Refit")
+            theory = 1 + 2 * x if k == "mu" else 1 + 0.5 / np.maximum(x, 0.01) ** 2
+            ax.plot(x, np.minimum(theory, 2), ls="--", color=ORANGE, label="Eq. 4")
+            ax.set(
+                title="Published indexing",
+                xlabel=f"Notebook coordinate {label}",
+                ylabel="Displayed exponent",
+                ylim=(0.9, 2.12),
+            )
+            ax.legend(loc="lower right" if k == "mu" else "lower left", handlelength=1)
+        ax = axes[0, 2]
+        ax.errorbar(
+            off["gain"] / 48,
+            off["offsets"].mean(1),
+            yerr=off["offsets"].std(1),
+            fmt="o-",
+            color=TEAL,
+            capsize=2,
+        )
+        ax.set(
+            title="U–V lag after release",
+            xlabel="Adaptation strength m",
+            ylabel="Peak offset (sites)",
+        )
+    with np.load(OUT / "regimes.npz") as d:
+        for ax, path, (mu, gamma) in zip(axes[1], d["paths"], d["coordinates"]):
+            path = np.unwrap(path, axis=0)
+            path -= path[0].copy()
+            ax.scatter(
+                *path.T, c=np.arange(len(path)), s=3, linewidths=0, cmap="viridis"
+            )
+            ax.set_aspect("equal", adjustable="datalim")
+            ax.set(
+                title=f"μ = {mu:g}, γ = {gamma:g}",
+                xlabel="x displacement (rad)",
+                ylabel="y displacement (rad)",
+            )
+    fig.savefig(OUT / "figure3-protocols.pdf")
+    plt.close(fig)
+
+
+def phase_locking():
+    """Circular phase preferences and the snapshot/window comparison."""
+    fig, axes = layout(1, 3, "abc")
+    with np.load(OUT / "activity.npz") as d:
+        angle = np.radians(d["phase"])
+        for old, y, label, color in zip(
+            axes[0, :2], d["curves"], ["Population rate", "Replay step"], [TEAL, ORANGE]
+        ):
+            pos = old.get_position()
+            old.remove()
+            ax = fig.add_axes(pos, projection="polar")
+            ax.set_thetagrids([0, 90, 180, 270])
+            ax.tick_params(axis="x", pad=0)
+            ax.set_yticks([])
+            ax.set_ylim(0, 1.05)
+            curve = (y - y.min()) / np.ptp(y)
+            preferred = np.angle(np.sum(y * np.exp(1j * angle))) % (2 * np.pi)
+            ax.plot(np.r_[angle, angle[0]], np.r_[curve, curve[0]], color=color)
+            ax.annotate(
+                "",
+                xy=(preferred, 0.9),
+                xytext=(0, 0),
+                arrowprops={"arrowstyle": "->", "color": color},
+            )
+            ax.set_title(f"{label} · {np.degrees(preferred):.0f}°", pad=6)
+    values = np.genfromtxt(OUT / "activity-seeds.csv", names=True, delimiter=",")
+    ax = axes[0, 2]
+    ax.axhline(0, ls=":", lw=0.8, color=INK)
+    ax.plot(values["seed"], values["r"], "o", color=TEAL, label="Snapshot")
+    ax.plot(values["seed"], values["window_r"], "s", color=ORANGE, label="Window mean")
+    ax.set(
+        title="Spike count and step size",
+        xlabel="Seed",
+        xticks=values["seed"],
+        ylabel="Pearson r",
+    )
+    ax.margins(y=0.35)
+    ax.legend(loc="lower center", ncol=2, handlelength=0.6, columnspacing=0.7)
+    fig.savefig(OUT / "figure5-controls.pdf")
+    plt.close(fig)

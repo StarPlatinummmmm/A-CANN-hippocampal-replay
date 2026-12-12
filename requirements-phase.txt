@@ -1,0 +1,2 @@
+# Install after requirements.txt and setuptools with --no-build-isolation.
+PyLevy @ https://codeload.github.com/josemiotto/pylevy/zip/d6b855ef2ff959db7c4002c1b39b98bd968f60b0#sha256=fe78e46965c1da19613baf66c12bfe1e4e6d4026f9170e6183f113ba9a2f358b

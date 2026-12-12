@@ -8,7 +8,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks, hilbert
 from scipy.stats import pearsonr
 
-from geometry import minimum_image
+from geometry import linear_cue, minimum_image
 from network import DT, WIDTH, ReplayField, ReplayRing
 
 OUT = Path("results")
@@ -54,7 +54,7 @@ def paired():
     speed = WIDTH / 144 * 0.55
     steps = int(2.5 * np.pi / speed / DT)
     start = int(1.9 * np.pi / speed / DT)
-    path = minimum_image((-np.pi / 3 + speed * DT * np.arange(steps))[:, None])[:, 0]
+    path = linear_cue(-np.pi / 3, speed, DT, steps)
     drive = np.full(steps, 0.005)
     noise = {"sigma_u": 0.01, "sigma_m": 0.01, "cue_noise": 0.001}
     rows = []
@@ -75,7 +75,7 @@ def paired():
             flush=True,
         )
     with (OUT / "paired.csv").open("w", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["gain", "seed", "amplitude_rad", "exponent"])
         writer.writerows(rows)
     np.savez_compressed(OUT / "paired.npz", **examples, path=path[start::10])
@@ -87,7 +87,7 @@ def ring():
     model = ReplayRing()
     rng = np.random.default_rng(0)
     speed = WIDTH / model.tau_v * 0.5
-    path = -np.pi + np.arange(int(2 * np.pi / speed / DT)) * speed * DT
+    path = linear_cue(-np.pi, speed, DT, int(2 * np.pi / speed / DT))
     drive = np.full(len(path), 0.19)
     fixed = model.simulate(np.zeros_like(path), drive, 1.0, rng)[0][-1]
     fields = model.simulate(
@@ -170,22 +170,38 @@ def gamma_profiles(rate, step, modulation):
     return np.degrees(centers), curves, np.degrees(separation)
 
 
+ACTIVITY_SEEDS = (123, 124, 125, 126, 127)
+ACTIVITY_NOISE = {"sigma_m": 0.3, "sigma_u": 0.02}
+
+
+def activity_batch(model, seed):
+    """Compare the notebook's snapshot count with a matched window mean."""
+    rng = np.random.default_rng(seed)
+    control = np.random.default_rng([seed, 1])
+    samples = []
+    for trial in range(30):
+        rates, center = offline(model, 50500, 1.2, rng, **ACTIVITY_NOISE)
+        # Source samples the instantaneous rate at each 20 ms boundary.
+        spikes = rng.poisson(rates[500::200] * 1000).sum(axis=1)
+        step = np.r_[0, np.abs(np.diff(center[500::200]))] * 100
+        # Independent control replaces the endpoint rate by the preceding
+        # window mean with the same count scale. The first bin has no history.
+        mean_rate = rates[500:].reshape(-1, 200, rates.shape[-1]).mean(axis=1)
+        counts = np.r_[-1, control.poisson(mean_rate[:-1] * 1000).sum(axis=1)]
+        rows = np.column_stack([step, spikes, np.full(len(step), trial), counts])
+        samples.append(rows[step < 65])
+    return np.concatenate(samples)
+
+
 def activity():
     """Fig. 5. Relate motion to spikes and measure phase locking to slow gamma."""
     model = ReplayRing()
-    rng = np.random.default_rng(123)
-    noise = {"sigma_m": 0.3, "sigma_u": 0.02}
-    samples = []
-    for trial in range(30):
-        rates, center = offline(model, 50500, 1.2, rng, **noise)
-        spikes = rng.poisson(rates[500::200] * 1000).sum(axis=1)
-        # Fig. 5a uses raw 20 ms steps below 65 cm, excluding seam crossings.
-        step = np.r_[0, np.abs(np.diff(center[500::200]))] * 100
-        samples.append(
-            np.column_stack([step, spikes, np.full(len(step), trial)])[step < 65]
-        )
-    samples = np.concatenate(samples)
-    print("Spikes and displacement", pearsonr(*samples[:, :2].T))
+    batches = []
+    for seed in ACTIVITY_SEEDS:
+        batch = activity_batch(model, seed)
+        print(seed, "Spikes and displacement", pearsonr(*batch[:, :2].T), flush=True)
+        batches.append(np.column_stack([batch, np.full(len(batch), seed)]))
+    samples = batches[0][:, :3]
     modulation = 0.05 * np.sin(2 * np.pi * np.arange(100500) * DT / 25)
     rates, center = offline(
         model,
@@ -193,7 +209,7 @@ def activity():
         1.2,
         np.random.default_rng(42),
         modulation=modulation,
-        **noise,
+        **ACTIVITY_NOISE,
     )
     rate = gaussian_filter1d(rates[500:].sum(axis=1).reshape(-1, 10).mean(axis=1), 5)
     step = gaussian_filter1d(np.r_[0, np.abs(wrap(np.diff(center[500::10])))] * 100, 5)
@@ -203,6 +219,7 @@ def activity():
     np.savez_compressed(
         OUT / "activity.npz",
         samples=samples,
+        batches=np.concatenate(batches),
         rate=rate,
         step=step,
         drive=drive,
@@ -210,3 +227,38 @@ def activity():
         curves=curves,
         separation=separation,
     )
+
+
+def offsets():
+    """Measure U–V peak separation at the end of the Fig. 2 release protocol."""
+    model = ReplayRing()
+    # m=0 leaves V identically zero, so its peak has no defined location.
+    gain = np.linspace(0.0, 10.0, 20)[1:]
+    values = np.empty((len(gain), 8))
+    for j in range(values.shape[1]):
+        for i, g in enumerate(gain):
+            offline(
+                model,
+                2500,
+                float(g),
+                np.random.default_rng(123 + j),
+                cue=0.19,
+                cue_noise=0.02,
+            )
+            u, v = np.asarray(model.u), np.asarray(model.v)
+            separation = abs(int(u.argmax()) - int(v.argmax()))
+            values[i, j] = min(separation, len(u) - separation)
+    print("U-V separation (sites)", values.mean(1))
+    np.savez_compressed(OUT / "offsets.npz", gain=gain, offsets=values)
+
+
+def regimes():
+    """Run the three marked grid locations with the same first-trial seeds."""
+    from phase_grid import GAMMA, MU, trace_at
+
+    indices = [(13, 1), (10, 6), (0, 8)]
+    paths = np.stack([trace_at(0, i, j)[200:] for i, j in indices])
+    coordinates = np.array([[MU[j], GAMMA[i]] for i, j in indices])
+    if not np.isfinite(paths).all():
+        raise ValueError("Nonfinite field trajectories")
+    np.savez_compressed(OUT / "regimes.npz", paths=paths, coordinates=coordinates)

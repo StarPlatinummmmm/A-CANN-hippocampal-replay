@@ -1,4 +1,4 @@
-"""Run a single replay protocol or regenerate all five figure sets."""
+"""Reproduce hippocampal replay experiments from the repository root."""
 
 import argparse
 import os
@@ -6,51 +6,107 @@ import subprocess
 import sys
 from pathlib import Path
 
-from metrics import summarize
-from source import phase, published
-
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "results"
 
 
 def main():
     os.chdir(ROOT)
-    from plates import PLOTS, render
-
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=["all", *PLOTS, "source", "figures", "check"])
-    task = parser.parse_args().task
+    parser.add_argument(
+        "task",
+        choices=(
+            "check",
+            "source",
+            "ring",
+            "phase",
+            "paired",
+            "activity",
+            "states",
+            "supplements",
+            "all",
+            "figures",
+            "validate",
+        ),
+    )
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--recompute",
+        action="store_true",
+        help="Simulate 2,310 trajectories and refit the phase map.",
+    )
+    modes.add_argument(
+        "--fit-only",
+        action="store_true",
+        help="Refit trajectories saved by --recompute.",
+    )
+    parser.add_argument(
+        "--workers", type=int, default=2, help="Parallel workers for the phase grid."
+    )
+    args = parser.parse_args()
+    task = args.task
+    if (args.recompute or args.fit_only) and task not in ("all", "phase"):
+        parser.error("Use phase or all to refit the grid.")
+    if args.workers < 1:
+        parser.error("At least one worker is required.")
     if task == "check":
         return subprocess.call([sys.executable, "-m", "pytest", "-q"])
+    from validate import activity_results, evaluate
+
+    if task == "validate":
+        evaluate(OUT)
+        return 0
+
+    from source import phase, published
+
     OUT.mkdir(exist_ok=True)
     published(OUT)
     if task == "source":
         return 0
-    jobs = list(PLOTS) if task in ("all", "figures") else [task]
+
+    from plates import PLOTS, render
+
+    if task in ("all", "figures"):
+        jobs = list(PLOTS)
+    else:
+        jobs = [] if task == "supplements" else [task]
+    if jobs and task != "figures":
+        import brainpy.math as bm
+
+        import protocols
+
+        bm.set_dt(protocols.DT)
+        run = {
+            "ring": protocols.ring,
+            "paired": protocols.paired,
+            "activity": protocols.activity,
+            "states": protocols.states,
+        }
     for key in jobs:
         if task == "figures":
-            if not (OUT / f"{key}.npz").exists():
-                parser.error(
-                    f"Missing {key} results. Run python reproduce.py {key} first."
-                )
+            if not (OUT / f"{key}.npz").is_file():
+                parser.error(f"Run python reproduce.py {key} first.")
         elif key == "phase":
-            phase(OUT)
+            from phase_grid import recompute
+
+            if args.recompute or args.fit_only:
+                recompute(OUT, args.workers, args.fit_only)
+            path = OUT / "refit.npz"
+            phase(OUT, path if path.is_file() else None)
+            protocols.offsets()
+            protocols.regimes()
         else:
-            import brainpy.math as bm
-
-            import protocols
-
-            bm.set_dt(protocols.DT)
-            jobs_by_name = {
-                "ring": protocols.ring,
-                "paired": protocols.paired,
-                "activity": protocols.activity,
-                "states": protocols.states,
-            }
-            jobs_by_name[key]()
+            run[key]()
+        if key == "activity":
+            activity_results(OUT)
         render(key)
+    if task in ("all", "figures", "supplements"):
+        from supplements import recordings, simulations
+
+        simulations(OUT)
+        recordings(OUT)
     if task in ("all", "figures"):
-        summarize(OUT)
+        evaluate(OUT)
     return 0
 
 

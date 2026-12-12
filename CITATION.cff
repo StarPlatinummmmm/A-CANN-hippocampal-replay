@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "Please cite the article when using these simulations."
+title: "Dynamical modulation of hippocampal replay through firing rate adaptation"
+type: software
+authors:
+  - name: "A-CANN hippocampal replay contributors"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Ji
+      given-names: Zilong
+    - family-names: Chu
+      given-names: Tianhao
+    - family-names: Dong
+      given-names: Xingsi
+    - family-names: Yu
+      given-names: Changmin
+    - family-names: Bush
+      given-names: Daniel
+    - family-names: Burgess
+      given-names: Neil
+    - family-names: Wu
+      given-names: Si
+  title: "Dynamical modulation of hippocampal replay through firing rate adaptation"
+  journal: Nature Communications
+  volume: 17
+  start: 1282
+  year: 2026
+  doi: 10.1038/s41467-025-68042-3

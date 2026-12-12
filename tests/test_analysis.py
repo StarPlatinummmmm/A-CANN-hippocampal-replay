@@ -51,10 +51,11 @@ def test_source_data(tmp_path):
     assert_allclose(report["sleep"]["means"], [0.76366837, 0.68675446])
     with np.load(tmp_path / "source.npz") as d:
         assert d["activity"].shape == (53, 6)
-        assert all(np.isfinite(x).all() for x in d.values())
+        assert all(np.isfinite(x).all() for x in d.values() if x.dtype.kind == "f")
 
 
 def test_phase_axes_and_generators(tmp_path):
+    published(tmp_path)
     phase(tmp_path)
     with np.load(tmp_path / "phase.npz") as d:
         assert d["index"].shape == (21, 11)

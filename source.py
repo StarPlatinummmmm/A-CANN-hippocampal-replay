@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 from scipy.stats import pearsonr, wilcoxon
 
+from phase_grid import GAMMA, MU, check_coordinates, read_grid
 from spectral import sample_paths, spectrum
 
 
@@ -65,6 +66,9 @@ def published(out):
         "speed": pairs(tables["Figure 2c"], "B", "C"),
         "offset": pairs(tables["Figure 3d"], "B", "C"),
         "model": pairs(tables["Figure 4b"], "B", "C"),
+        "animal_id": np.array(
+            [r["B"] for r in tables["Figure 4e"] if isinstance(r.get("C"), float)]
+        ),
         "sessions": pairs(tables["Figure 4e"], "C", "D"),
         "animals": pairs(tables["Figure 4f"], "D", "E"),
         "sleep": pairs(tables["Figure 6e"], "B", "C"),
@@ -100,16 +104,23 @@ def published(out):
     )
 
 
-def phase(out):
+def phase(out, grid_file=None):
     # The author array stores both parameter axes in decreasing order.
     index = np.load(REFERENCE / "Alpha.npy", allow_pickle=False)[::-1, ::-1, :]
+    with np.load(out / "source.npz") as tables:
+        check_coordinates(index, tables)
+    fitted = read_grid(REFERENCE / "refit.npz" if grid_file is None else grid_file)
     with (
         np.load(REFERENCE / "Fig8_U_V.npz") as example,
         np.load(REFERENCE / "Fig8_m_d.npz") as shift,
     ):
         np.savez_compressed(
             out / "phase.npz",
-            index=index.mean(axis=2),
+            index=fitted.mean(axis=2),
+            archive=index.mean(axis=2),
+            mu=MU,
+            gamma=GAMMA,
+            spread=fitted.std(axis=2),
             **example,
             **shift,
             quadratic=sample_paths("quadratic"),
