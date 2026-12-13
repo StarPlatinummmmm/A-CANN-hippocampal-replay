@@ -8,7 +8,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks, hilbert
 from scipy.stats import pearsonr
 
-from geometry import field_blocks, linear_cue, minimum_image
+from geometry import RingTracking, field_blocks, minimum_image
 from network import DT, TAU_V, WIDTH, ReplayField, ReplayRing
 
 OUT = Path("results")
@@ -39,8 +39,8 @@ def amplitude(offset):
 
 def offline(model, steps, gain, rng, *, cue=0.01, **noise):
     # Release the bump after a 50 ms cue.
-    return model.simulate(
-        np.full(steps, -3 * np.pi / 4),
+    return model.simulate_profile(
+        np.asarray(model.get_stimulus_by_pos(-3 * np.pi / 4)),
         cue * (np.arange(steps) * DT < 50),
         gain,
         rng,
@@ -54,7 +54,8 @@ def paired():
     speed = WIDTH / 144 * 0.55
     steps = int(2.5 * np.pi / speed / DT)
     start = int(1.9 * np.pi / speed / DT)
-    path = linear_cue(-np.pi / 3, speed, DT, steps)
+    track = RingTracking(model, -np.pi / 3, speed, DT, steps)
+    track.get_data()
     drive = np.full(steps, 0.005)
     noise = {"sigma_u": 0.01, "sigma_m": 0.01, "cue_noise": 0.001}
     rows = []
@@ -63,7 +64,9 @@ def paired():
         for j in range(8):
             seed = 2026 + 8 * i + j
             rng = np.random.default_rng(seed)
-            rates, center, cue = model.simulate(path, drive, float(gain), rng, **noise)
+            rates, center, cue = model.simulate_profile(
+                track.data, drive, float(gain), rng, **noise
+            )
             extent = amplitude(wrap(center[start:] - cue[start:]))
             resting, replay = offline(model, 20500, float(gain), rng, **noise)
             rows.append((gain, seed, extent, replay_exponent(replay)))
@@ -78,7 +81,7 @@ def paired():
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["gain", "seed", "amplitude_rad", "exponent"])
         writer.writerows(rows)
-    np.savez_compressed(OUT / "paired.npz", **examples, path=path[start::10])
+    np.savez_compressed(OUT / "paired.npz", **examples, path=track.positions[start::10])
     print("Paired runs", pearsonr(*np.array(rows).T[2:]))
 
 
@@ -87,7 +90,8 @@ def ring():
     model = ReplayRing()
     rng = np.random.default_rng(0)
     speed = WIDTH / model.tau_v * 0.5
-    path = linear_cue(-np.pi, speed, DT, int(2 * np.pi / speed / DT))
+    track = RingTracking(model, -np.pi, speed, DT, int(2 * np.pi / speed / DT))
+    path = track.positions
     drive = np.full(len(path), 0.19)
     fixed = model.simulate(np.zeros_like(path), drive, 1.0, rng)[0][-1]
     fields = model.simulate(
@@ -102,16 +106,13 @@ def ring():
     steady = ReplayRing(tau=3.0)
     gains = np.linspace(0, 2.5, 26)
     speeds = []
-    position = np.zeros(155000)
-    cue_on = np.arange(len(position)) * DT < 500
-    for gain in gains:
-        _, center, _ = steady.simulate(
-            position,
-            0.19 * cue_on,
-            float(gain),
-            np.random.default_rng(0),
-            cue_noise=0.02 * cue_on,
-        )
+    # Identical seed and cue across gains. Transfer only the decoded centres.
+    cue_on = np.arange(155000) * DT < 500
+    profile = np.asarray(steady.get_stimulus_by_pos(0.0))
+    current = (0.19 * cue_on).astype(np.float32)[:, None] * profile
+    noise = np.random.default_rng(0).standard_normal(current.shape, dtype=np.float32)
+    current += (0.02 * cue_on).astype(np.float32)[:, None] * noise
+    for center in steady.drift_centers(current, gains):
         # Convert the mean signed angular increment per dt to rad/s.
         speeds.append(abs(wrap(np.diff(center[80000:-1])).mean()) * 1000 / DT)
     print("Drift (rad/s)", np.round(speeds, 3))

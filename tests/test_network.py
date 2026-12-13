@@ -83,3 +83,40 @@ def test_ring_reuse():
     for x, y in zip(run(), run()):
         assert np.isfinite(x).all()
         assert_allclose(x, y)
+
+
+def test_tracking_profile_matches_direct_stimulation():
+    from geometry import RingTracking
+
+    bm.set_dt(DT)
+    ring = ReplayRing()
+    track = RingTracking(ring, np.pi - 0.01, 0.01, DT, 128)
+    track.get_data()
+    assert track.positions[0] > 0 > track.positions[-1]
+    strength = np.full(128, 0.005)
+    noise = {"sigma_u": 0.01, "sigma_m": 0.01, "cue_noise": 0.001}
+    for seed in (10, 11):
+        direct = ring.simulate(
+            track.positions, strength, 2.0, np.random.default_rng(seed), **noise
+        )
+        reused = ring.simulate_profile(
+            track.data, strength, 2.0, np.random.default_rng(seed), **noise
+        )
+        for a, b in zip(direct, reused):
+            np.testing.assert_array_equal(a, b)
+
+
+def test_drift_scan_matches_full_rate_readout():
+    bm.set_dt(DT)
+    ring = ReplayRing(tau=3.)
+    on = np.arange(512) < 200
+    profile = np.asarray(ring.get_stimulus_by_pos(0.0))
+    current = (0.19 * on).astype(np.float32)[:, None] * profile
+    noise = np.random.default_rng(0).standard_normal(current.shape, dtype=np.float32)
+    current += (0.02 * on).astype(np.float32)[:, None] * noise
+    gains = (0., 2.3, 0.)
+    for gain, center in zip(gains, ring.drift_centers(current, gains), strict=True):
+        _, expected, _ = ring.simulate(
+            np.zeros(len(on)), 0.19 * on, gain, np.random.default_rng(0), cue_noise=0.02 * on
+        )
+        assert_allclose(center, expected, atol=1e-6)

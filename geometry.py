@@ -1,6 +1,7 @@
-"""Minimum-image displacements in square tori using canns-lib's Rust spatial backend."""
+"""Periodic navigation cues and torus displacements for the replay protocols."""
 
 import numpy as np
+from canns.task.tracking import CustomTracking1D
 from canns_lib.spatial import Environment
 
 
@@ -57,6 +58,34 @@ def linear_cue(initial, speed, dt, count):
         animal.update()
         path[i] = animal.pos[0] - np.pi
     return path
+
+
+class RingTracking(CustomTracking1D):
+    """Build a periodic track and its population stimulus once per protocol."""
+
+    def __init__(self, ring, initial, speed, dt, count):
+        self.speed = speed
+        super().__init__(config={
+            "cann_instance": ring,
+            "Iext": [initial],
+            "duration": [count * dt],
+            "time_step": dt,
+        })
+        # Integer samples include t=0 and exclude the endpoint.
+        self.total_steps = count
+        self.run_steps = np.arange(count) * dt
+        self.Iext_sequence = self._make_Iext_sequence()
+
+    @property
+    def positions(self):
+        return self.Iext_sequence[:, 0]
+
+    def _make_Iext_sequence(self):
+        return linear_cue(self.Iext[0], self.speed, self.time_step, self.total_steps)[:, None]
+
+    def get_data(self, progress_bar=False):
+        # ReplayRing accepts all positions at once, avoiding a call per tick.
+        self.data = np.asarray(self.get_stimulus_by_pos(self.Iext_sequence))
 
 
 def field_blocks(trace):

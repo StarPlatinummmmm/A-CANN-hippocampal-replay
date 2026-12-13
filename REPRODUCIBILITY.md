@@ -11,6 +11,10 @@ Each experiment writes to `results/` and reads its inputs from [reference](refer
 - `python reproduce.py validate` reruns the [qualitative checks](validate.py) on completed outputs. A failed check gives a nonzero exit code.
 - `python movies.py` builds `results/replay.gif` after the ring experiment.
 
+## Ring trials
+
+The [tracking task](geometry.py) starts at t = 0 and samples the cue every 0.1 ms. Fig. 4 reuses the position-dependent input profile for paired runs, drawing new noise for each trial. Fig. 2 measures drift with the same noisy input across all 26 gains. The [compiled scan](network.py) resets the ring for each gain and returns only the decoded angles for this measurement.
+
 ## Full phase grid
 
 The bundled `reference/refit.npz` contains individual stable-law fits from a CPU run. The full calculation uses [PyLevy](https://github.com/josemiotto/pylevy) at the commit and checksum in [requirements-phase.txt](requirements-phase.txt). Install it after the main dependencies in the same environment.

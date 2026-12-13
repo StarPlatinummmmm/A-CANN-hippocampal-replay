@@ -47,29 +47,22 @@ class ReplayRing(CANN1D_SFA):
         power = self.u.value**2
         self.r.value = power / (1.0 + self.k * bm.sum(power))
 
-    def simulate(
-        self,
-        position,
-        strength,
-        gain,
-        rng,
-        *,
-        sigma_u=0.0,
-        sigma_m=0.0,
-        cue_noise=0.0,
-        modulation=0.0,
+    def simulate(self, position, strength, gain, rng, **noise):
+        """Generate a cue from arbitrary positions and run one trial."""
+        profile = np.asarray(self.get_stimulus_by_pos(bm.asarray(position[:, None])))
+        return self.simulate_profile(profile, strength, gain, rng, **noise)
+
+    def simulate_profile(
+        self, profile, strength, gain, rng, *,
+        sigma_u=0.0, sigma_m=0.0, cue_noise=0.0, modulation=0.0,
     ):
-        """Return post-update rates, decoded position and the noisy cue centre."""
-        steps = len(position)
-        shape = (steps, N)
+        """Reuse the spatial profile and draw independent noise for each trial."""
+        shape = (len(strength), N)
 
         def noise():
             return rng.standard_normal(shape, dtype=np.float32)
 
-        cue = (
-            np.asarray(self.get_stimulus_by_pos(bm.asarray(position[:, None])))
-            * np.asarray(strength, np.float32)[:, None]
-        )
+        cue = profile * np.asarray(strength, np.float32)[:, None]
         cue += np.asarray(cue_noise, dtype=np.float32).reshape(-1, 1) * noise()
         cue += np.asarray(modulation, dtype=np.float32).reshape(-1, 1)
         # A current injected before Euler integration is multiplied by dt/tau.
@@ -78,6 +71,23 @@ class ReplayRing(CANN1D_SFA):
         return tuple(
             np.asarray(x) for x in self.integrate(drive, multiplicative, gain, cue)
         )
+
+    def drift_centers(self, drive, gains):
+        """Fig. 2 uses the same noisy cue for every gain and no adaptation noise."""
+        @bm.jit
+        def scan(currents, gain):
+            self.u[:] = 0.0
+            self.v[:] = 0.0
+
+            def step(current):
+                self.advance(current, gain, 0.0)
+                return bm.angle(bm.sum(self.r.value * self.phase))
+
+            return bm.for_loop(step, currents)
+
+        currents = bm.asarray(drive)
+        for gain in gains:
+            yield np.asarray(scan(currents, float(gain)))
 
     def integrate(self, drive, multiplicative, gain, cue):
         self.u[:] = 0.0

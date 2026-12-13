@@ -31,7 +31,7 @@ After a brief position cue ends, a packet of place-cell activity continues to mo
 
 ## Quick start
 
-The model uses the adaptive ring and torus in [CANNs](https://pypi.org/project/canns/). A [canns-lib](https://pypi.org/project/canns-lib/) agent follows the prescribed track in a periodic environment. The examples use Python 3.13 on CPU.
+The model uses the adaptive ring and torus in [CANNs](https://pypi.org/project/canns/). A CANNs tracking task follows a [canns-lib](https://pypi.org/project/canns-lib/) agent around a periodic track and maps its positions to the ring's input profile. The examples use Python 3.13 on CPU.
 
 ```sh
 python3 -m venv .venv
