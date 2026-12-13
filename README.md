@@ -29,6 +29,16 @@ After a brief position cue ends, a packet of place-cell activity continues to mo
 
 [Figure coverage](COVERAGE.md) · [Model parameters](PARAMETERS.md) · [Reproduction guide](REPRODUCIBILITY.md) · [Validation results](validation/README.md)
 
+### Slow gamma sets the timing of replay steps
+
+In this two-dimensional extension of the [Fig. 5 experiment](examples/figures/figure5.pdf), a 40 Hz input modulates population activity. The largest replay steps occur near troughs in the population firing rate.
+
+<p align="center">
+  <img src="examples/slow-gamma.gif" width="560" alt="Population firing rate, a moving activity bump on a 48 × 48 periodic sheet, and replay step size over 200 ms. Peaks in step size coincide with dips in firing rate.">
+</p>
+
+The orange path traces the decoded position of the bump. Each step measures the distance it travels in 1 ms.
+
 ## Quick start
 
 The model uses the adaptive ring and torus in [CANNs](https://pypi.org/project/canns/). A CANNs tracking task follows a [canns-lib](https://pypi.org/project/canns-lib/) agent around a periodic track and maps its positions to the ring's input profile. The examples use Python 3.13 on CPU.
